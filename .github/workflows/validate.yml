@@ -17,7 +17,11 @@ jobs:
         run: cargo install ion-cli --locked --version 0.12.1
       - name: Load every schema and its imports
         run: |
+          # ion_schema.isl is deeply recursive; give the loader room to resolve it.
+          ulimit -s 1048576
+          failed=0
           for f in $(git ls-files '*.isl'); do
             echo "Checking $f"
-            ion schema -X check -A . -f "$f"
+            ion schema -X check -A . -f "$f" || { echo "::error file=$f::Failed to load schema"; failed=1; }
           done
+          exit $failed
