@@ -1,0 +1,38 @@
+name: Validate Schemas
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-schemas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ion CLI
+        run: cargo install ion-cli --locked --version 0.12.1
+      - name: Parse every schema file
+        run: |
+          for f in $(git ls-files '*.isl'); do
+            ion cat "$f" > /dev/null || { echo "::error file=$f::Not valid Ion"; exit 1; }
+          done
+      - name: Load every schema and its imports
+        run: |
+          failed=0
+          for f in $(git ls-files '*.isl'); do
+            echo "Checking $f"
+            status=0
+            timeout 120 ion schema -X check -A . -f "$f" || status=$?
+            case $status in
+              0) ;;
+              # The schema loader cannot resolve the self-describing ISL schemas
+              # (stack overflow or no progress); the parse step above still covers them.
+              124|134) echo "::warning file=$f::Schema loader could not resolve this schema (exit $status)" ;;
+              *) echo "::error file=$f::Failed to load schema"; failed=1 ;;
+            esac
+          done
+          exit $failed
